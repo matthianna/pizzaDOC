@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { addWeeks, subWeeks } from 'date-fns'
 import { MainLayout } from '@/components/layout/main-layout'
-import { Calendar, Play, Download, Trash2, AlertTriangle, UserPlus, Car, Bike, UserMinus, Clock, Edit, Bell } from 'lucide-react'
+import { Calendar, Play, Download, Trash2, AlertTriangle, UserPlus, Car, Bike, UserMinus, Clock, Edit, Bell, ChevronDown } from 'lucide-react'
 import { PageHeader } from '@/components/layout/page-header'
 import { StatStrip } from '@/components/ui/stat-strip'
 import { SectionBlock } from '@/components/ui/section-block'
@@ -65,6 +65,24 @@ interface Holiday {
   description: string | null
 }
 
+interface CoverageUserStat {
+  userId: string
+  username: string
+  primaryRole: Role
+  availabilitiesEntered: number
+  shiftsAssigned: number
+  assignmentPercentage: number
+}
+
+interface CoverageStats {
+  userStats: CoverageUserStat[]
+  global: {
+    totalAvailabilities: number
+    totalAssignments: number
+    assignmentPercentage: number
+  }
+}
+
 function holidaysOnCalendarDay(day: Date, holidays: Holiday[]): Holiday[] {
   const key = day.toISOString().split('T')[0]
   return holidays.filter((h) => new Date(h.date).toISOString().split('T')[0] === key)
@@ -102,6 +120,8 @@ export default function AdminSchedulePage() {
   const [shiftLimits, setShiftLimits] = useState<{ dayOfWeek: number; shiftType: string; role: string; requiredStaff: number }[]>([])
   const [missingAvailability, setMissingAvailability] = useState<string[]>([])
   const [holidays, setHolidays] = useState<Holiday[]>([])
+  const [coverageStats, setCoverageStats] = useState<CoverageStats | null>(null)
+  const [showAssignmentPct, setShowAssignmentPct] = useState(false)
   const [loading, setLoading] = useState(false)
   const [generating, setGenerating] = useState(false)
   const [revealing, setRevealing] = useState(false)
@@ -166,6 +186,26 @@ export default function AdminSchedulePage() {
       console.error('Error fetching schedule:', error)
     } finally {
       setLoading(false)
+    }
+    fetchCoverageStats()
+  }
+
+  const fetchCoverageStats = async () => {
+    try {
+      const qs = encodeURIComponent(currentWeek.toISOString())
+      const response = await fetch(
+        `/api/admin/schedule/coverage-stats?weekStart=${qs}&_t=${Date.now()}`,
+        { cache: 'no-store', headers: { 'Cache-Control': 'no-cache' } }
+      )
+      if (response.ok) {
+        const data = await response.json()
+        setCoverageStats(data)
+      } else {
+        setCoverageStats(null)
+      }
+    } catch (error) {
+      console.error('Error fetching coverage stats:', error)
+      setCoverageStats(null)
     }
   }
 
@@ -907,6 +947,81 @@ export default function AdminSchedulePage() {
           )}
           </div>
         </SectionBlock>
+
+        <section
+          className="overflow-hidden"
+          style={{
+            background: 'var(--pd-surface)',
+            border: '1px solid var(--pd-border)',
+            borderRadius: 'var(--pd-radius-lg)',
+            boxShadow: 'var(--pd-shadow)',
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setShowAssignmentPct((open) => !open)}
+            className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left pd-press"
+          >
+            <div className="min-w-0">
+              <p className="text-sm font-semibold" style={{ color: 'var(--pd-text)' }}>
+                Assegnazioni vs disponibilità
+              </p>
+              <p className="text-xs mt-0.5" style={{ color: 'var(--pd-muted)' }}>
+                {coverageStats
+                  ? `${coverageStats.global.assignmentPercentage}% dei turni disponibili assegnati · ${coverageStats.global.totalAssignments}/${coverageStats.global.totalAvailabilities}`
+                  : 'Turni assegnati rispetto alle disponibilità inserite'}
+              </p>
+            </div>
+            <ChevronDown
+              className={cn(
+                'h-4 w-4 shrink-0 transition-transform',
+                showAssignmentPct && 'rotate-180'
+              )}
+              style={{ color: 'var(--pd-muted)' }}
+            />
+          </button>
+
+          {showAssignmentPct && (
+            <div style={{ borderTop: '1px solid var(--pd-border)' }}>
+              {!coverageStats || coverageStats.userStats.length === 0 ? (
+                <p className="px-4 py-6 text-sm" style={{ color: 'var(--pd-muted)' }}>
+                  Nessuna disponibilità inserita per questa settimana.
+                </p>
+              ) : (
+                <ul className="divide-y" style={{ borderColor: 'var(--pd-border)' }}>
+                  {coverageStats.userStats.map((user) => (
+                    <li
+                      key={user.userId}
+                      className="flex items-center justify-between gap-3 px-4 py-2.5"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium truncate" style={{ color: 'var(--pd-text)' }}>
+                          {formatUsername(user.username)}
+                        </p>
+                        <p className="text-[11px]" style={{ color: 'var(--pd-muted)' }}>
+                          {getRoleName(user.primaryRole)} · {user.shiftsAssigned}/{user.availabilitiesEntered} turni
+                        </p>
+                      </div>
+                      <span
+                        className="text-sm font-semibold tabular-nums shrink-0"
+                        style={{
+                          color:
+                            user.assignmentPercentage >= 80
+                              ? 'var(--pd-success)'
+                              : user.assignmentPercentage >= 40
+                                ? 'var(--pd-text)'
+                                : 'var(--pd-warning)',
+                        }}
+                      >
+                        {user.assignmentPercentage}%
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </section>
       </div>
 
       {/* Add Shift Modal */}
