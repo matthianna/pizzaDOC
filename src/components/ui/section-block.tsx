@@ -42,7 +42,7 @@ export function SectionBlock({
       )}
       {card ? (
         <div
-          className="overflow-hidden pd-list"
+          className="overflow-visible pd-list"
           style={{
             background: 'var(--pd-surface)',
             border: '1px solid var(--pd-border)',

@@ -61,11 +61,16 @@ const customStyles: StylesConfig<Option, false> = {
     border: '1px solid var(--pd-border)',
     backgroundColor: 'var(--pd-surface)',
     boxShadow: 'var(--pd-shadow)',
-    zIndex: 50,
+    zIndex: 10000,
+  }),
+  menuPortal: (provided) => ({
+    ...provided,
+    zIndex: 10000,
   }),
   menuList: (provided) => ({
     ...provided,
     padding: '4px',
+    maxHeight: '280px',
   }),
   dropdownIndicator: (provided, state) => ({
     ...provided,
@@ -96,6 +101,9 @@ export const Select = forwardRef<any, SelectProps>(
           ref={ref}
           styles={customStyles}
           classNamePrefix="react-select"
+          menuPortalTarget={typeof document !== 'undefined' ? document.body : undefined}
+          menuPosition="fixed"
+          menuShouldBlockScroll={false}
           {...props}
         />
         {error && (
