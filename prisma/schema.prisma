@@ -309,6 +309,7 @@ model shift_scooter_usages {
   userId        String
   scooterNumber Int?
   usedAuto      Boolean  @default(false)
+  usedPrivateAuto Boolean @default(false)
   recordedAt    DateTime @default(now())
   createdAt     DateTime @default(now())
   updatedAt     DateTime

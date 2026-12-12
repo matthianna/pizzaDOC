@@ -123,7 +123,7 @@ export async function POST(request: NextRequest) {
             include: {
               schedules: true,
               shift_scooter_usages: {
-                select: { scooterNumber: true, usedAuto: true },
+                select: { scooterNumber: true, usedAuto: true, usedPrivateAuto: true },
               },
             },
           },
@@ -232,7 +232,7 @@ export async function GET(request: NextRequest) {
           include: {
             schedules: true,
             shift_scooter_usages: {
-              select: { scooterNumber: true, usedAuto: true },
+              select: { scooterNumber: true, usedAuto: true, usedPrivateAuto: true },
             },
           },
         }

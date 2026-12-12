@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getCronAuthFailureResponse } from '@/lib/cron-auth'
 import { prisma } from '@/lib/prisma'
 import { isPriorityUser } from '@/lib/utils'
-import { appTodayUtcMidnight, shiftCalendarDateUtc, shiftInstantRome } from '@/lib/date-utils'
+import { appTodayUtcMidnight, hoursEntryOpensAt, shiftCalendarDateUtc } from '@/lib/date-utils'
 import { createDatabaseBackup } from '@/lib/database-backup'
 
 export const dynamic = 'force-dynamic'
@@ -86,7 +86,7 @@ export async function GET(request: NextRequest) {
       where: {
         schedules: {
           weekStart: {
-            lt: todayOps,
+            lte: todayOps,
           },
         },
         worked_hours: {
@@ -118,7 +118,7 @@ export async function GET(request: NextRequest) {
       where: {
         schedules: {
           weekStart: {
-            lt: todayOps,
+            lte: todayOps,
           },
         },
         worked_hours: {
@@ -162,16 +162,16 @@ export async function GET(request: NextRequest) {
     const missingHours = allShifts
       .map((shift) => {
         const shiftDay = shiftCalendarDateUtc(shift.schedules.weekStart, shift.dayOfWeek)
-        const endInst = shiftInstantRome(shiftDay, shift.endTime)
+        const openInst = hoursEntryOpensAt(shiftDay, shift.shiftType)
 
         return {
           userId: shift.user.id,
           username: shift.user.username,
           shiftDate: shiftDay,
-          endMs: endInst.getTime(),
+          openMs: openInst.getTime(),
         }
       })
-      .filter((shift) => shift.endMs < Date.now())
+      .filter((shift) => shift.openMs <= Date.now())
 
     // Raggruppa per utente e conta turni
     const groupedByUser = missingHours.reduce((acc, item) => {

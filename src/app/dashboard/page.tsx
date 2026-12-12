@@ -435,8 +435,8 @@ export default function DashboardPage() {
                   title="Ore non registrate"
                   subtitle={
                     missingHours!.count === 1
-                      ? '1 turno passato senza ore'
-                      : `${missingHours!.count} turni passati senza ore`
+                      ? '1 turno senza ore'
+                      : `${missingHours!.count} turni senza ore`
                   }
                   trailing={
                     <span className="text-xs font-semibold" style={{ color: 'var(--pd-accent)' }}>

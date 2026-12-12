@@ -226,3 +226,9 @@ export function getShiftTimes(shiftType: 'PRANZO' | 'CENA'): { start: string; en
     ? { start: '11:30', end: '14:00' }
     : { start: '18:00', end: '22:00' }
 }
+
+/** Ora (Europe/Rome) da cui un turno compare tra quelli con ore da inserire. */
+export function hoursEntryOpensAt(shiftDayUtc: Date, shiftType: 'PRANZO' | 'CENA'): TZDate {
+  const { start } = getShiftTimes(shiftType)
+  return shiftInstantRome(shiftDayUtc, start)
+}

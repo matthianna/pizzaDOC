@@ -1,7 +1,7 @@
 'use client'
 
 import type { Role } from '@prisma/client'
-import { Bike, Car } from 'lucide-react'
+import { Bike, Car, KeyRound } from 'lucide-react'
 import { FLEET_COLUMNS } from '@/lib/vehicle-usage'
 import { cn } from '@/lib/utils'
 
@@ -53,7 +53,7 @@ export function VehiclePicker({
           />
           <span className="min-w-0">
             <span className="block text-sm font-semibold" style={{ color: 'var(--pd-text)' }}>
-              Ha usato uno scooter o l&apos;auto
+              Ha usato uno scooter o un&apos;auto
             </span>
             <span className="block text-[11px] mt-0.5" style={{ color: 'var(--pd-muted)' }}>
               Spento di default. Attivalo solo se in questo turno ha preso un mezzo.
@@ -66,7 +66,7 @@ export function VehiclePicker({
         <div className="flex flex-wrap gap-2" role="group" aria-label="Mezzo usato">
           {FLEET_COLUMNS.map((column) => {
             const selected = choice === column.key
-            const isAuto = column.key === 'AUTO'
+            const Icon = column.key === 'AUTO_PRIVATA' ? KeyRound : column.key === 'AUTO' ? Car : Bike
             return (
               <button
                 key={column.key}
@@ -91,7 +91,7 @@ export function VehiclePicker({
                       }
                 }
               >
-                {isAuto ? <Car className="h-3.5 w-3.5" /> : <Bike className="h-3.5 w-3.5" />}
+                {<Icon className="h-3.5 w-3.5" />}
                 {column.label}
               </button>
             )

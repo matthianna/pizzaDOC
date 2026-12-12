@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
-import { appTodayUtcMidnight, shiftCalendarDateUtc, shiftInstantRome } from '@/lib/date-utils'
+import { appTodayUtcMidnight, hoursEntryOpensAt, shiftCalendarDateUtc } from '@/lib/date-utils'
 import { vehicleFromStored } from '@/lib/vehicle-usage'
 
 export async function GET(req: NextRequest) {
@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
       where: {
         schedules: {
           weekStart: {
-            lt: todayOps,
+            lte: todayOps,
           },
         },
         worked_hours: {
@@ -46,8 +46,14 @@ export async function GET(req: NextRequest) {
             weekStart: true
           }
         },
+        worked_hours: {
+          select: {
+            id: true,
+            status: true
+          }
+        },
         shift_scooter_usages: {
-          select: { scooterNumber: true, usedAuto: true },
+          select: { scooterNumber: true, usedAuto: true, usedPrivateAuto: true },
         },
       }
     })
@@ -57,7 +63,7 @@ export async function GET(req: NextRequest) {
       where: {
         schedules: {
           weekStart: {
-            lt: todayOps,
+            lte: todayOps,
           },
         },
         worked_hours: {
@@ -92,7 +98,7 @@ export async function GET(req: NextRequest) {
           }
         },
         shift_scooter_usages: {
-          select: { scooterNumber: true, usedAuto: true },
+          select: { scooterNumber: true, usedAuto: true, usedPrivateAuto: true },
         },
       }
     })
@@ -100,11 +106,11 @@ export async function GET(req: NextRequest) {
     // Combina i risultati
     const allShifts = [...shiftsWithoutHours, ...shiftsWithRejectedHours]
 
-    // Filtra solo turni passati e mappa
+    // Il turno compare da quando inizia il servizio: pranzo 11:30, cena 18:00
     const missingHours = allShifts
       .map((shift) => {
         const shiftDay = shiftCalendarDateUtc(shift.schedules.weekStart, shift.dayOfWeek)
-        const endInst = shiftInstantRome(shiftDay, shift.endTime)
+        const openInst = hoursEntryOpensAt(shiftDay, shift.shiftType)
 
         return {
           shiftId: shift.id,
@@ -120,12 +126,12 @@ export async function GET(req: NextRequest) {
           weekStart: shift.schedules.weekStart,
           shiftDate: shiftDay.toISOString(),
           shiftDateObj: shiftDay,
-          endMs: endInst.getTime(),
+          openMs: openInst.getTime(),
           hoursStatus: shift.worked_hours?.status || null,
           vehicle: vehicleFromStored(shift.shift_scooter_usages),
         }
       })
-      .filter((shift) => shift.endMs < Date.now())
+      .filter((shift) => shift.openMs <= Date.now())
       .sort((a, b) => a.shiftDateObj.getTime() - b.shiftDateObj.getTime()) // ✅ Ordina per data crescente
 
     // Raggruppa per utente

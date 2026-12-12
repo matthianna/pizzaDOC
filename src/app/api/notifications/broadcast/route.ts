@@ -5,7 +5,7 @@ import { isAdmin } from '@/lib/auth-utils'
 import { prisma } from '@/lib/prisma'
 import { createNotification, sendPushToUsers } from '@/lib/notifications'
 import { NotificationType } from '@prisma/client'
-import { appTodayUtcMidnight, getNextWeekStart, shiftCalendarDateUtc, shiftInstantRome } from '@/lib/date-utils'
+import { appTodayUtcMidnight, getNextWeekStart, hoursEntryOpensAt, shiftCalendarDateUtc } from '@/lib/date-utils'
 import { isPriorityUser } from '@/lib/utils'
 
 // POST /api/notifications/broadcast - Send notification to all users
@@ -157,7 +157,7 @@ export async function GET(request: Request) {
         const pastShifts = await prisma.shifts.findMany({
             where: {
                 schedules: {
-                    weekStart: { lt: todayOps },
+                    weekStart: { lte: todayOps },
                 },
                 user: {
                     isActive: true,
@@ -176,9 +176,9 @@ export async function GET(request: Request) {
 
         pastShifts.forEach((shift) => {
             const shiftDay = shiftCalendarDateUtc(shift.schedules.weekStart, shift.dayOfWeek)
-            const endInst = shiftInstantRome(shiftDay, shift.endTime)
+            const openInst = hoursEntryOpensAt(shiftDay, shift.shiftType)
 
-            if (endInst.getTime() < Date.now()) {
+            if (openInst.getTime() <= Date.now()) {
                 // Solo se non è admin o se è un VIP
                 if (shift.user.primaryRole !== 'ADMIN' || isPriorityUser(shift.user.username)) {
                     if (!shift.worked_hours || shift.worked_hours.status === 'REJECTED') {

@@ -47,12 +47,14 @@ export async function findVehicleConflict(
     vehicle: VehicleSelection
   }
 ): Promise<string | null> {
+  if (args.vehicle.type === 'AUTO_PRIVATA') return null
+
   const targetKey = utcCalendarDateKey(shiftCalendarDateUtc(args.weekStart, args.dayOfWeek))
   const weekStart = normalizeDate(args.weekStart)
   const vehicleWhere =
     args.vehicle.type === 'AUTO'
-      ? { usedAuto: true }
-      : { scooterNumber: args.vehicle.number, usedAuto: false }
+      ? { usedAuto: true, usedPrivateAuto: false }
+      : { scooterNumber: args.vehicle.number, usedAuto: false, usedPrivateAuto: false }
 
   const rows = await db.shift_scooter_usages.findMany({
     where: {
@@ -104,7 +106,7 @@ export async function applyShiftVehicle(
   const now = args.now ?? new Date()
   const existing = await db.shift_scooter_usages.findUnique({
     where: { shiftId: args.shiftId },
-    select: { userId: true, scooterNumber: true, usedAuto: true },
+    select: { userId: true, scooterNumber: true, usedAuto: true, usedPrivateAuto: true },
   })
   const previous = vehicleFromStored(existing)
 

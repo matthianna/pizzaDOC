@@ -62,6 +62,7 @@ export async function GET(request: NextRequest) {
       select: {
         scooterNumber: true,
         usedAuto: true,
+        usedPrivateAuto: true,
         user: { select: { id: true, username: true } },
         shifts: {
           select: {

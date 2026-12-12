@@ -5,8 +5,8 @@ import { prisma } from '@/lib/prisma'
 import {
   addWeekCalendarDays,
   getWeekStart,
+  hoursEntryOpensAt,
   shiftCalendarDateUtc,
-  shiftInstantRome,
 } from '@/lib/date-utils'
 
 /**
@@ -68,11 +68,11 @@ export async function GET(request: NextRequest) {
     // Filtra solo i turni che sono già passati e non hanno ore inserite
     const missingShifts = shifts.filter((shift) => {
       const shiftDay = shiftCalendarDateUtc(shift.schedules.weekStart, shift.dayOfWeek)
-      const endInst = shiftInstantRome(shiftDay, shift.endTime)
-      const isPast = endInst.getTime() < Date.now()
+      const openInst = hoursEntryOpensAt(shiftDay, shift.shiftType)
+      const hasStarted = openInst.getTime() <= Date.now()
       const hasNoHours = !shift.worked_hours
 
-      return isPast && hasNoHours
+      return hasStarted && hasNoHours
     })
 
     // Formatta i dati per il frontend

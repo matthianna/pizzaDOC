@@ -135,7 +135,7 @@ export async function PUT(
             include: {
               schedules: true,
               shift_scooter_usages: {
-                select: { scooterNumber: true, usedAuto: true },
+                select: { scooterNumber: true, usedAuto: true, usedPrivateAuto: true },
               },
             },
           },
