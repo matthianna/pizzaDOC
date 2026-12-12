@@ -226,6 +226,8 @@ model User {
   engagementPushSnoozedUntil                      DateTime?
   /// Secret token for personal ICS/webcal feed (Apple Calendar subscribe)
   calendarToken                                   String?           @unique
+  /// Last successful GET of /api/calendar/[token] (real calendar client poll)
+  calendarLastFetchedAt                           DateTime?
   createdAt                                       DateTime          @default(now())
   updatedAt                                       DateTime
   Account                                         Account[]

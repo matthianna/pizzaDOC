@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { after, NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import {
   buildPersonalCalendarIcs,
@@ -69,6 +69,18 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
     const ics = buildPersonalCalendarIcs({
       username: user.username,
       shifts: inputs,
+    })
+
+    const userId = user.id
+    after(() => {
+      void prisma.user
+        .update({
+          where: { id: userId },
+          data: { calendarLastFetchedAt: new Date() },
+        })
+        .catch((err) => {
+          console.error('[calendar] failed to stamp last fetch:', err)
+        })
     })
 
     return new NextResponse(ics, {

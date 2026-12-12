@@ -29,7 +29,16 @@ export async function GET() {
       }
     })
 
-    return NextResponse.json({ users })
+    return NextResponse.json({
+      users: users.map((user) => {
+        const { password, calendarToken, ...safe } = user
+        void password
+        return {
+          ...safe,
+          hasCalendarLink: Boolean(calendarToken),
+        }
+      }),
+    })
   } catch (error) {
     console.error('Error fetching users:', error)
     return NextResponse.json(

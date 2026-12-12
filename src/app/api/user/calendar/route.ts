@@ -81,7 +81,7 @@ export async function POST(request: NextRequest) {
       try {
         await prisma.user.update({
           where: { id: session.user.id },
-          data: { calendarToken: token },
+          data: { calendarToken: token, calendarLastFetchedAt: null },
         })
         break
       } catch {

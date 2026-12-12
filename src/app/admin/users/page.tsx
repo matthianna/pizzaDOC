@@ -6,7 +6,7 @@ import { PageHeader } from '@/components/layout/page-header'
 import { StatStrip } from '@/components/ui/stat-strip'
 import { SectionBlock } from '@/components/ui/section-block'
 import { EmptyState } from '@/components/ui/list-row'
-import { Plus, Edit, Trash2, RotateCcw, Users, X, Bell, Check, Clock, ChevronRight, ChevronDown, ShieldCheck, Mail, Star, UserPlus, Trash, RotateCw, ShieldAlert, KeyRound, Copy, Loader2 } from 'lucide-react'
+import { Plus, Edit, Trash2, RotateCcw, Users, X, Bell, Check, Clock, ChevronRight, ChevronDown, ShieldCheck, Mail, Star, UserPlus, Trash, RotateCw, ShieldAlert, KeyRound, Copy, Loader2, Calendar } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import { it as localeIt } from 'date-fns/locale'
 import { cn, getRoleName, getTransportName, formatUsername } from '@/lib/utils'
@@ -21,6 +21,7 @@ import { useHaptics } from '@/hooks/use-haptics'
 import { useToast } from '@/components/ui/toast'
 
 const CLIENT_PRESENCE_STALE_MS = 25 * 60 * 1000
+const CALENDAR_STALE_MS = 7 * 24 * 60 * 60 * 1000
 
 const ROLE_ORDER: Role[] = ['PIZZAIOLO', 'CUCINA', 'SALA', 'FATTORINO', 'ADMIN']
 
@@ -63,6 +64,8 @@ interface User {
   notificationPermissionReportedAt: string | null
   clientPushSubscribedReported: boolean | null
   clientPushSubscribedReportedAt: string | null
+  hasCalendarLink: boolean
+  calendarLastFetchedAt: string | null
   user_roles: { role: Role }[]
   user_transports: { transport: TransportType }[]
   push_subscriptions: { id: string }[]
@@ -142,6 +145,60 @@ function ClientAppCell({ user }: { user: User }) {
           </p>
         )}
       </div>
+    </div>
+  )
+}
+
+function getCalendarStatus(user: Pick<User, 'hasCalendarLink' | 'calendarLastFetchedAt'>) {
+  if (user.calendarLastFetchedAt) {
+    const at = new Date(user.calendarLastFetchedAt).getTime()
+    const fresh = Date.now() - at <= CALENDAR_STALE_MS
+    return {
+      variant: fresh ? ('subscribed' as const) : ('stale' as const),
+      at: user.calendarLastFetchedAt,
+    }
+  }
+  if (user.hasCalendarLink) {
+    return { variant: 'link' as const }
+  }
+  return { variant: 'none' as const }
+}
+
+function CalendarCell({ user }: { user: User }) {
+  const status = getCalendarStatus(user)
+
+  if (status.variant === 'none') {
+    return <span className="text-[10px] font-bold text-[var(--pd-muted)]/50">—</span>
+  }
+
+  if (status.variant === 'link') {
+    return (
+      <div className="flex flex-col gap-0.5 max-w-[140px]">
+        <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold text-[var(--pd-muted)]">
+          <Calendar className="h-3 w-3" />
+          Link creato
+        </span>
+        <span className="text-[9px] font-medium leading-tight text-[var(--pd-muted)]">
+          Mai letto dal calendario
+        </span>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-0.5 max-w-[140px]">
+      <span
+        className={cn(
+          'inline-flex items-center gap-1.5 text-[10px] font-semibold',
+          status.variant === 'subscribed' ? 'text-[var(--pd-success)]' : 'text-[var(--pd-muted)]'
+        )}
+      >
+        <Calendar className="h-3 w-3" />
+        {status.variant === 'subscribed' ? 'Iscritto' : 'Ultimo sync'}
+      </span>
+      <span className="text-[9px] font-medium leading-tight text-[var(--pd-muted)]">
+        {formatDistanceToNow(new Date(status.at), { addSuffix: true, locale: localeIt })}
+      </span>
     </div>
   )
 }
@@ -283,6 +340,7 @@ export default function UsersPage() {
   const pushSubscribedCount = activeUsers.filter(u => u.push_subscriptions?.length > 0).length
   const pwaLiveCount = activeUsers.filter(u => getClientAppPresence(u).variant === 'pwa').length
   const browserLiveCount = activeUsers.filter(u => getClientAppPresence(u).variant === 'browser').length
+  const calendarSubscribedCount = activeUsers.filter((u) => Boolean(u.calendarLastFetchedAt)).length
 
   const userActions = (user: User) => ({
     onEdit: () => setEditingUser(user),
@@ -319,6 +377,7 @@ export default function UsersPage() {
             { label: 'Push abilitate', value: `${pushEnabledCount}/${activeUsers.length}` },
             { label: 'Dispositivi', value: pushSubscribedCount },
             { label: 'App PWA live', value: `${pwaLiveCount}/${activeUsers.length}` },
+            { label: 'Calendario', value: `${calendarSubscribedCount}/${activeUsers.length}` },
             { label: 'Push off', value: activeUsers.length - pushEnabledCount },
           ]}
         />
@@ -364,6 +423,7 @@ export default function UsersPage() {
                           <th className="px-4 py-2 text-left text-[10px] font-semibold text-[var(--pd-muted)]">Abilitazioni</th>
                           <th className="px-4 py-2 text-left text-[10px] font-semibold text-[var(--pd-muted)]">Trasporti</th>
                           <th className="px-4 py-2 text-left text-[10px] font-semibold text-[var(--pd-muted)]">Client app</th>
+                          <th className="px-4 py-2 text-left text-[10px] font-semibold text-[var(--pd-muted)]">Calendario</th>
                           <th className="px-4 py-2 text-left text-[10px] font-semibold text-[var(--pd-muted)]">Notifiche</th>
                           <th className="px-4 py-2 text-center text-[10px] font-semibold text-[var(--pd-muted)]">Azioni</th>
                         </tr>
@@ -560,6 +620,9 @@ function UserRow({ user, onEdit, onDelete, onResetPassword, onTogglePush }: any)
         <ClientAppCell user={user} />
       </td>
       <td className="px-4 py-3">
+        <CalendarCell user={user} />
+      </td>
+      <td className="px-4 py-3">
         <div className="flex items-center gap-3">
           <button
             onClick={onTogglePush}
@@ -632,6 +695,11 @@ function UserMobileCard({ user, onEdit, onDelete, onResetPassword, onTogglePush 
       <div className="space-y-2 pt-2 border-t border-[var(--pd-border)]">
         <p className="text-[9px] font-semibold text-[var(--pd-muted)]/50 ">Client app (PWA)</p>
         <ClientAppCell user={user} />
+      </div>
+
+      <div className="space-y-2 pt-2 border-t border-[var(--pd-border)]">
+        <p className="text-[9px] font-semibold text-[var(--pd-muted)]/50 ">Calendario</p>
+        <CalendarCell user={user} />
       </div>
 
       <div className="pt-4 border-t border-[var(--pd-border)]">
