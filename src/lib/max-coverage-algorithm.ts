@@ -133,21 +133,99 @@ export class MaxCoverageAlgorithmImproved {
 
   /**
    * Mario: se in cucina ci sono già 2 → va al forno (PIZZAIOLO).
-   * Se in cucina c'è al massimo 1 (0 o 1) e serve ancora cucina → resta/va in CUCINA.
-   * Se il forno è ancora a 0, la regola min-coverage lo spinge comunque al forno prima.
+   * Se il forno è ancora a 0, Valentino non può coprirlo, e altri cuochi
+   * disponibili coprono tutto il gap di cucina → va al forno (così non
+   * occupa l'unico posto cucina lasciando il forno vuoto).
+   * Altrimenti, se in cucina c'è al massimo 1 e serve ancora cucina → CUCINA.
    */
   private getMarioPreferredRole(
-    turnGaps?: Record<Role, { required: number; assigned: number; gap: number }>
+    turnGaps?: Record<Role, { required: number; assigned: number; gap: number }>,
+    ctx?: {
+      users: UserProfile[]
+      schedule: ScheduleShift[]
+      dayOfWeek: number
+      shiftType: ShiftType
+    }
   ): Role {
     if (!turnGaps) return 'PIZZAIOLO'
     const cucina = turnGaps.CUCINA
     if (cucina && cucina.required > 0 && cucina.assigned >= 2) {
       return 'PIZZAIOLO'
     }
+
+    const forno = turnGaps.PIZZAIOLO
+    const fornoVuoto = !!forno && forno.required > 0 && forno.assigned === 0
+    if (fornoVuoto && ctx && cucina && cucina.gap > 0) {
+      const valentinoLibero = this.valentinoCanTakePizzaiolo(
+        ctx.users,
+        ctx.schedule,
+        ctx.dayOfWeek,
+        ctx.shiftType
+      )
+      const altriInCucina = this.countOtherCucinaAvailable(
+        ctx.users,
+        ctx.schedule,
+        ctx.dayOfWeek,
+        ctx.shiftType
+      )
+      if (!valentinoLibero && altriInCucina >= cucina.gap) {
+        return 'PIZZAIOLO'
+      }
+    }
+
     if (cucina && cucina.required > 0 && cucina.assigned <= 1 && cucina.gap > 0) {
       return 'CUCINA'
     }
     return 'PIZZAIOLO'
+  }
+
+  /** Valentino libero su questo turno e in grado di prendere il forno. */
+  private valentinoCanTakePizzaiolo(
+    users: UserProfile[],
+    schedule: ScheduleShift[],
+    dayOfWeek: number,
+    shiftType: ShiftType
+  ): boolean {
+    const valentino = users.find(u => u.username === 'valentino.dipietro')
+    if (!valentino || !valentino.roles.includes('PIZZAIOLO')) return false
+    const already = schedule.some(
+      s => s.userId === valentino.id && s.dayOfWeek === dayOfWeek && s.shiftType === shiftType
+    )
+    if (already) return false
+    const availability = valentino.availabilities.find(
+      a => a.dayOfWeek === dayOfWeek && a.shiftType === shiftType
+    )
+    return !!availability?.isAvailable
+  }
+
+  /** Cuochi diversi da Mario, disponibili e non già assegnati a questo turno. */
+  private countOtherCucinaAvailable(
+    users: UserProfile[],
+    schedule: ScheduleShift[],
+    dayOfWeek: number,
+    shiftType: ShiftType
+  ): number {
+    return users.filter(u => {
+      if (u.username === 'mario.dipietro') return false
+      if (!u.roles.includes('CUCINA')) return false
+      const already = schedule.some(
+        s => s.userId === u.id && s.dayOfWeek === dayOfWeek && s.shiftType === shiftType
+      )
+      if (already) return false
+      const availability = u.availabilities.find(
+        a => a.dayOfWeek === dayOfWeek && a.shiftType === shiftType
+      )
+      return !!availability?.isAvailable
+    }).length
+  }
+
+  private marioPreferenceLabel(
+    turnGaps: Record<Role, { required: number; assigned: number; gap: number }>,
+    pref: Role
+  ): string {
+    if (pref === 'CUCINA') return 'mario→cucina (≤1 in cucina)'
+    if (turnGaps.CUCINA && turnGaps.CUCINA.assigned >= 2) return 'mario→forno (cucina già a 2)'
+    return 'mario→forno (cucina coperta da altri)'
   }
   
   /**
@@ -742,7 +820,12 @@ export class MaxCoverageAlgorithmImproved {
       const valentinoUser = users.find(u => u.id === valentinoShift!.userId)!
       const marioUser = users.find(u => u.id === marioShift!.userId)!
       const gaps = this.calculateTurnGaps(schedule, requirements, day, shift)
-      const marioPref = this.getMarioPreferredRole(gaps)
+      const marioPref = this.getMarioPreferredRole(gaps, {
+        users,
+        schedule,
+        dayOfWeek: day,
+        shiftType: shift
+      })
 
       console.log(`   🔍 ${this.getDayName(day)} ${shift}:`)
       console.log(
@@ -885,7 +968,12 @@ export class MaxCoverageAlgorithmImproved {
             if (fixedPref && s.role === fixedPref) return false
             // Mario: only move toward his dynamic preferred role
             if (user.username === 'mario.dipietro') {
-              const marioPref = this.getMarioPreferredRole(turnGaps)
+              const marioPref = this.getMarioPreferredRole(turnGaps, {
+                users,
+                schedule,
+                dayOfWeek: day,
+                shiftType: shift
+              })
               if (toRole !== marioPref) return false
             }
             // Don't strip a role down to zero if it still requires staff
@@ -1353,7 +1441,12 @@ export class MaxCoverageAlgorithmImproved {
         const marioOverride =
           user.username === 'mario.dipietro' &&
           !!turnGaps &&
-          this.getMarioPreferredRole(turnGaps) === requirement.role
+          this.getMarioPreferredRole(turnGaps, {
+            users,
+            schedule: currentSchedule,
+            dayOfWeek: requirement.dayOfWeek,
+            shiftType: requirement.shiftType
+          }) === requirement.role
         if (!marioOverride) continue
       }
       
@@ -1429,7 +1522,12 @@ export class MaxCoverageAlgorithmImproved {
 
         // Mario dinamico: cucina già a 2 → forno; cucina a 0/1 con gap → cucina
         if (user.username === 'mario.dipietro') {
-          const marioPref = this.getMarioPreferredRole(turnGaps)
+          const marioPref = this.getMarioPreferredRole(turnGaps, {
+            users,
+            schedule: currentSchedule,
+            dayOfWeek: requirement.dayOfWeek,
+            shiftType: requirement.shiftType
+          })
           if (
             requirement.role !== marioPref &&
             user.roles.includes(marioPref) &&
@@ -1523,14 +1621,15 @@ export class MaxCoverageAlgorithmImproved {
 
         // Mario dinamico: bonus sul ruolo preferito in base a quante persone ci sono in cucina
         if (user.username === 'mario.dipietro' && turnGaps) {
-          const marioPref = this.getMarioPreferredRole(turnGaps)
+          const marioPref = this.getMarioPreferredRole(turnGaps, {
+            users,
+            schedule: currentSchedule,
+            dayOfWeek: requirement.dayOfWeek,
+            shiftType: requirement.shiftType
+          })
           if (requirement.role === marioPref) {
             score += 180
-            reasonParts.push(
-              marioPref === 'CUCINA'
-                ? 'mario→cucina (≤1 in cucina)'
-                : 'mario→forno (cucina già a 2)'
-            )
+            reasonParts.push(this.marioPreferenceLabel(turnGaps, marioPref))
           } else if (user.roles.includes(marioPref)) {
             score -= 220
             reasonParts.push('mario→ruolo non preferito ora')
@@ -1560,7 +1659,12 @@ export class MaxCoverageAlgorithmImproved {
                   reasonParts.push('⚠️ valentino non in cucina')
                 }
               } else if (user.username === 'mario.dipietro' && turnGaps) {
-                const marioPref = this.getMarioPreferredRole(turnGaps)
+                const marioPref = this.getMarioPreferredRole(turnGaps, {
+                  users,
+                  schedule: currentSchedule,
+                  dayOfWeek: requirement.dayOfWeek,
+                  shiftType: requirement.shiftType
+                })
                 if (requirement.role === marioPref && otherRole === 'PIZZAIOLO') {
                   score += 100
                   reasonParts.push('🤝 sync-con-valentino')
