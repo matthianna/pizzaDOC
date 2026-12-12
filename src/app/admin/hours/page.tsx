@@ -25,7 +25,7 @@ import {
   Moon,
 } from 'lucide-react'
 import { getDayName, getRoleName, getShiftTypeName, formatUsername } from '@/lib/utils'
-import { formatDateLong, shiftCalendarDateUtc } from '@/lib/date-utils'
+import { formatDateLong, shiftCalendarDateUtc, utcCalendarDateKey } from '@/lib/date-utils'
 import { Role, ShiftType, HoursStatus } from '@prisma/client'
 import { Select as ReactSelect } from '@/components/ui/react-select'
 import { TableSkeleton, CardSkeleton } from '@/components/ui/skeleton'
@@ -40,6 +40,14 @@ import {
   validateAdminWorkedTimes,
 } from '@/lib/admin-worked-time-rules'
 import { formatDecimalHoursIt } from '@/lib/format-hours-display'
+import {
+  isVehicleRequiredForShift,
+  vehicleChoiceValue,
+  vehicleFromChoice,
+  vehicleLabel,
+  type VehicleSelection,
+} from '@/lib/vehicle-usage'
+import { VehiclePicker } from '@/components/admin/vehicle-picker'
 
 interface Shift {
   id: string
@@ -51,6 +59,7 @@ interface Shift {
   schedule: {
     weekStart: string
   }
+  vehicle?: VehicleSelection | null
 }
 
 interface WorkedHours {
@@ -82,6 +91,7 @@ interface MissingShiftRow {
   weekStart: string
   shiftDate: string
   hoursStatus: string | null
+  vehicle?: VehicleSelection | null
 }
 
 interface MissingUserGroup {
@@ -104,6 +114,8 @@ export default function AdminHoursPage() {
   const [editEndTime, setEditEndTime] = useState('')
   const [employeeSearch, setEmployeeSearch] = useState('')
   const [hourModalError, setHourModalError] = useState<string | null>(null)
+  const [useVehicle, setUseVehicle] = useState(false)
+  const [vehicleChoice, setVehicleChoice] = useState('')
   const [expandedUsers, setExpandedUsers] = useState<Set<string>>(new Set())
   const [fetchError, setFetchError] = useState<string | null>(null)
   const [missingByUser, setMissingByUser] = useState<MissingUserGroup[]>([])
@@ -244,11 +256,17 @@ export default function AdminHoursPage() {
     }
   }
 
+  const applyVehicleForm = (role: Role, vehicle: VehicleSelection | null | undefined) => {
+    setUseVehicle(role === 'FATTORINO' ? true : vehicle != null)
+    setVehicleChoice(vehicleChoiceValue(vehicle))
+  }
+
   const openEditModal = (hours: WorkedHours) => {
     lightClick()
     setHourModalError(null)
     setCreatingShift(null)
     setEditingHours(hours)
+    applyVehicleForm(hours.shift.role, hours.shift.vehicle)
     const pick = pickInitialAdminWorkedTimes(
       hours.shift.shiftType,
       hours.startTime,
@@ -275,6 +293,7 @@ export default function AdminHoursPage() {
       shiftDateIso: row.shiftDate,
       hoursStatus: row.hoursStatus,
     })
+    applyVehicleForm(row.role, row.vehicle)
     const pick = pickInitialAdminWorkedTimes(row.shiftType, row.startTime, row.endTime)
     setEditStartTime(pick.start)
     setEditEndTime(pick.end)
@@ -285,11 +304,24 @@ export default function AdminHoursPage() {
     setCreatingShift(null)
     setEditStartTime('')
     setEditEndTime('')
+    setUseVehicle(false)
+    setVehicleChoice('')
     setHourModalError(null)
   }
 
   const saveHourModal = async () => {
     setHourModalError(null)
+
+    const role = editingHours?.shift.role ?? creatingShift?.role
+    let vehicle: VehicleSelection | null = null
+    if (role === 'FATTORINO' || useVehicle) {
+      const parsed = vehicleFromChoice(vehicleChoice)
+      if (!parsed.ok) {
+        setHourModalError(parsed.error)
+        return
+      }
+      vehicle = parsed.vehicle
+    }
 
     if (editingHours) {
       try {
@@ -299,6 +331,7 @@ export default function AdminHoursPage() {
           body: JSON.stringify({
             startTime: editStartTime,
             endTime: editEndTime,
+            vehicle,
           }),
         })
 
@@ -335,8 +368,8 @@ export default function AdminHoursPage() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(
             isRejected
-              ? { startTime: editStartTime, endTime: editEndTime }
-              : { shiftId: creatingShift.shiftId, startTime: editStartTime, endTime: editEndTime }
+              ? { startTime: editStartTime, endTime: editEndTime, vehicle }
+              : { shiftId: creatingShift.shiftId, startTime: editStartTime, endTime: editEndTime, vehicle }
           ),
         })
 
@@ -397,6 +430,18 @@ export default function AdminHoursPage() {
     modalShiftType && editStartTime && editEndTime
       ? validateAdminWorkedTimes(modalShiftType, editStartTime, editEndTime)
       : null
+
+  const modalRole = editingHours?.shift.role ?? creatingShift?.role ?? null
+  const modalShiftDate = editingHours
+    ? shiftCalendarDateUtc(editingHours.shift.schedule.weekStart, editingHours.shift.dayOfWeek)
+    : creatingShift
+      ? shiftCalendarDateUtc(creatingShift.weekStart, creatingShift.dayOfWeek)
+      : null
+  const vehicleRequired = modalRole
+    ? isVehicleRequiredForShift(modalRole, modalShiftDate ? utcCalendarDateKey(modalShiftDate) : '')
+    : false
+  const vehicleBlocked =
+    modalRole === 'FATTORINO' ? vehicleRequired && !vehicleChoice : useVehicle && !vehicleChoice
 
   const getShiftDate = (shift: Shift): Date =>
     shiftCalendarDateUtc(shift.schedule.weekStart, shift.dayOfWeek)
@@ -876,6 +921,11 @@ export default function AdminHoursPage() {
                                     <span className="text-[var(--pd-muted)]/50 text-xs">→</span>
                                     <span className="text-sm font-bold text-[var(--pd-text)]">{hours.endTime}</span>
                                   </div>
+                                  {vehicleLabel(hours.shift.vehicle) && (
+                                    <p className="text-[11px] font-semibold mt-1" style={{ color: 'var(--pd-accent)' }}>
+                                      {vehicleLabel(hours.shift.vehicle)}
+                                    </p>
+                                  )}
                                 </td>
                                 <td className="px-4 py-3 text-center">
                                   <span className="inline-flex items-center px-3 py-1 bg-[var(--pd-surface-muted)] text-[var(--pd-text)] text-xs font-semibold rounded-lg">
@@ -1087,6 +1137,26 @@ export default function AdminHoursPage() {
               </div>
             )}
 
+            {modalRole && (
+              <VehiclePicker
+                role={modalRole}
+                required={vehicleRequired}
+                useVehicle={useVehicle}
+                onUseVehicleChange={(checked) => {
+                  lightClick()
+                  setHourModalError(null)
+                  setUseVehicle(checked)
+                  if (!checked) setVehicleChoice('')
+                }}
+                choice={vehicleChoice}
+                onChoiceChange={(next) => {
+                  lightClick()
+                  setHourModalError(null)
+                  setVehicleChoice(next)
+                }}
+              />
+            )}
+
             {editStartTime && editEndTime && hourModalPreview && (
               <>
                 {hourModalPreview.ok ? (
@@ -1137,7 +1207,7 @@ export default function AdminHoursPage() {
               <button
                 type="button"
                 onClick={saveHourModal}
-                disabled={!editStartTime || !editEndTime || !hourModalPreview?.ok}
+                disabled={!editStartTime || !editEndTime || !hourModalPreview?.ok || vehicleBlocked}
                 className="flex-[2] py-4 pd-btn-primary text-xs disabled:opacity-50 flex items-center justify-center gap-2"
               >
                 <Check className="h-4 w-4" />

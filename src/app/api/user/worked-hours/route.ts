@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { normalizeDate } from '@/lib/normalize-date'
+import { vehicleFromStored } from '@/lib/vehicle-usage'
 
 const DAY_MS = 86400000
 
@@ -47,10 +48,13 @@ export async function GET(request: NextRequest) {
       include: {
         shifts: {
           include: {
-            schedules: true
-          }
-        }
-      }
+            schedules: true,
+            shift_scooter_usages: {
+              select: { scooterNumber: true, usedAuto: true },
+            },
+          },
+        },
+      },
       // Note: Cannot use nested orderBy with Prisma, will sort in JavaScript below
     })
 
@@ -63,7 +67,12 @@ export async function GET(request: NextRequest) {
       return a.shifts.shiftType === 'PRANZO' ? -1 : 1
     })
 
-    return NextResponse.json(sortedHours)
+    return NextResponse.json(
+      sortedHours.map((wh) => ({
+        ...wh,
+        vehicle: vehicleFromStored(wh.shifts.shift_scooter_usages),
+      }))
+    )
   } catch (error) {
     console.error('Error fetching worked hours:', error)
     return NextResponse.json(

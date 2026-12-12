@@ -40,6 +40,7 @@ import { cn, getRoleName, formatUsername } from '@/lib/utils'
 import { isAdmin } from '@/lib/auth-utils'
 import { useHaptics } from '@/hooks/use-haptics'
 import { ThemeToggle } from '@/components/theme/theme-toggle'
+import { Bike } from 'lucide-react'
 
 type NavItem = {
   name: string
@@ -107,6 +108,7 @@ export function Sidebar() {
     { name: 'Sostituzioni', href: '/admin/substitutions', icon: UserPlusIcon, iconSolid: UserPlusIconSolid, adminOnly: true, section: 'pianificazione' },
     { name: 'Inserimento ore', href: '/admin/hours', icon: ClockIcon, iconSolid: ClockIconSolid, adminOnly: true, section: 'admin-ore' },
     { name: 'Resoconto ore', href: '/admin/hours-summary', icon: PresentationChartLineIcon, iconSolid: PresentationChartLineIconSolid, adminOnly: true, section: 'admin-ore' },
+    { name: 'Scooter', href: '/admin/scooters', icon: Bike, iconSolid: Bike, adminOnly: true, section: 'admin-ore' },
     { name: 'Configurazioni', href: '/admin/settings', icon: Cog6ToothIcon, iconSolid: Cog6ToothIconSolid, adminOnly: true, section: 'sistema' },
     { name: 'Sistema e Sicurezza', href: '/admin/system', icon: ShieldCheckIcon, iconSolid: ShieldCheckIconSolid, adminOnly: true, section: 'sistema' },
   ]

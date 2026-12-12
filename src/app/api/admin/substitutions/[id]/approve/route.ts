@@ -102,6 +102,10 @@ export async function POST(
         }
       })
 
+      await tx.shift_scooter_usages.deleteMany({
+        where: { shiftId: substitution.shiftId }
+      })
+
       return updatedSubstitution
     })
 

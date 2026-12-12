@@ -23,6 +23,7 @@ import {
   shortWeekdayItFromDate,
 } from '@/lib/date-utils'
 import { formatDecimalHoursIt } from '@/lib/format-hours-display'
+import { vehicleLabel, type VehicleSelection } from '@/lib/vehicle-usage'
 import { normalizeDate } from '@/lib/normalize-date'
 import { Role, ShiftType, HoursStatus } from '@prisma/client'
 import { useToast } from '@/components/ui/toast'
@@ -50,6 +51,7 @@ interface WorkedHours {
   rejectionReason?: string
   submittedAt: string
   reviewedAt?: string
+  vehicle?: VehicleSelection | null
 }
 
 interface ShiftWithHours extends Shift {
@@ -563,7 +565,8 @@ function HoursShiftRow({
   let statusTone: { color: string; bg: string; label: string; icon: JSX.Element } | null = null
 
   if (wh?.status === 'APPROVED') {
-    statusLine = `${wh.startTime}–${wh.endTime}`
+    const mezzo = vehicleLabel(wh.vehicle)
+    statusLine = mezzo ? `${wh.startTime}–${wh.endTime} · ${mezzo}` : `${wh.startTime}–${wh.endTime}`
     statusTone = {
       label: formatDecimalHoursIt(wh.totalHours),
       color: 'var(--pd-success)',
@@ -571,7 +574,8 @@ function HoursShiftRow({
       icon: getStatusIcon(wh.status),
     }
   } else if (wh?.status === 'PENDING') {
-    statusLine = `${wh.startTime}–${wh.endTime} · ${formatDecimalHoursIt(wh.totalHours)}`
+    const mezzo = vehicleLabel(wh.vehicle)
+    statusLine = `${wh.startTime}–${wh.endTime}${mezzo ? ` · ${mezzo}` : ''} · ${formatDecimalHoursIt(wh.totalHours)}`
     statusTone = {
       label: getStatusText(wh.status),
       color: 'var(--pd-warning)',
@@ -635,6 +639,11 @@ function HoursShiftRow({
         <p className="text-xs mt-0.5 truncate" style={{ color: 'var(--pd-muted)' }}>
           {statusLine}
         </p>
+        {wh?.status === 'REJECTED' && vehicleLabel(wh.vehicle) && (
+          <p className="text-xs mt-0.5 truncate" style={{ color: 'var(--pd-muted)' }}>
+            {wh.startTime}–{wh.endTime} · {vehicleLabel(wh.vehicle)}
+          </p>
+        )}
       </div>
 
       {statusTone && (

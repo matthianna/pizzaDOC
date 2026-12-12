@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { appTodayUtcMidnight, shiftCalendarDateUtc, shiftInstantRome } from '@/lib/date-utils'
+import { vehicleFromStored } from '@/lib/vehicle-usage'
 
 export async function GET(req: NextRequest) {
   try {
@@ -44,7 +45,10 @@ export async function GET(req: NextRequest) {
           select: {
             weekStart: true
           }
-        }
+        },
+        shift_scooter_usages: {
+          select: { scooterNumber: true, usedAuto: true },
+        },
       }
     })
 
@@ -86,7 +90,10 @@ export async function GET(req: NextRequest) {
           select: {
             weekStart: true
           }
-        }
+        },
+        shift_scooter_usages: {
+          select: { scooterNumber: true, usedAuto: true },
+        },
       }
     })
 
@@ -115,6 +122,7 @@ export async function GET(req: NextRequest) {
           shiftDateObj: shiftDay,
           endMs: endInst.getTime(),
           hoursStatus: shift.worked_hours?.status || null,
+          vehicle: vehicleFromStored(shift.shift_scooter_usages),
         }
       })
       .filter((shift) => shift.endMs < Date.now())
@@ -140,7 +148,8 @@ export async function GET(req: NextRequest) {
         endTime: item.endTime,
         weekStart: item.weekStart,
         shiftDate: item.shiftDate, // ✅ Ora è una stringa ISO
-        hoursStatus: item.hoursStatus
+        hoursStatus: item.hoursStatus,
+        vehicle: item.vehicle,
       })
       return acc
     }, {} as Record<string, any>)

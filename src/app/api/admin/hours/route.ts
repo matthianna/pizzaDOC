@@ -6,11 +6,20 @@ import { prisma } from '@/lib/prisma'
 import {
   isUtcCalendarMonth,
   shiftCalendarDateUtc,
+  utcCalendarDateKey,
   utcWeekStartBoundsForCalendarMonth,
 } from '@/lib/date-utils'
 import { logAuditAction } from '@/lib/audit-logger'
 import { validateAdminWorkedTimes } from '@/lib/admin-worked-time-rules'
 import { formatDecimalHoursIt } from '@/lib/format-hours-display'
+import { resolveVehicleForShift, vehicleFromStored } from '@/lib/vehicle-usage'
+import {
+  applyShiftVehicle,
+  auditVehicleChange,
+  findVehicleConflict,
+  isVehicleUsageError,
+  VehicleUsageError,
+} from '@/lib/vehicle-usage-db'
 
 // POST /api/admin/hours — inserimento ore da admin (turno senza worked_hours)
 export async function POST(request: NextRequest) {
@@ -21,7 +30,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const { shiftId, startTime, endTime } = await request.json()
+    const { shiftId, startTime, endTime, vehicle: vehicleRaw } = await request.json()
     if (!shiftId || !startTime || !endTime) {
       return NextResponse.json(
         { error: 'shiftId, startTime e endTime sono obbligatori' },
@@ -33,6 +42,7 @@ export async function POST(request: NextRequest) {
       where: { id: shiftId },
       include: {
         worked_hours: { select: { id: true } },
+        schedules: { select: { weekStart: true } },
         user: { select: { id: true, username: true, trackHours: true, isActive: true } },
       },
     })
@@ -60,26 +70,67 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: validated.error }, { status: 400 })
     }
 
+    const shiftDateKey = utcCalendarDateKey(
+      shiftCalendarDateUtc(shift.schedules.weekStart, shift.dayOfWeek)
+    )
+    const resolvedVehicle = resolveVehicleForShift({
+      raw: vehicleRaw,
+      role: shift.role,
+      shiftDateKey,
+    })
+    if (!resolvedVehicle.ok) {
+      return NextResponse.json({ error: resolvedVehicle.error }, { status: 400 })
+    }
+
     const now = new Date()
-    const workedHours = await prisma.worked_hours.create({
-      data: {
-        id: crypto.randomUUID(),
+    const workedHours = await prisma.$transaction(async (tx) => {
+      if (resolvedVehicle.vehicle) {
+        const conflict = await findVehicleConflict(tx, {
+          excludeShiftId: shiftId,
+          weekStart: shift.schedules.weekStart,
+          dayOfWeek: shift.dayOfWeek,
+          shiftType: shift.shiftType,
+          vehicle: resolvedVehicle.vehicle,
+        })
+        if (conflict) throw new VehicleUsageError(conflict)
+      }
+
+      const vehicleChange = await applyShiftVehicle(tx, {
         shiftId,
         userId: shift.userId,
-        startTime,
-        endTime,
-        totalHours: validated.totalHours,
-        status: 'APPROVED',
-        submittedAt: now,
-        reviewedAt: now,
-        updatedAt: now,
-      },
-      include: {
-        user: {
-          select: { id: true, username: true, primaryRole: true },
+        vehicle: resolvedVehicle.vehicle,
+        now,
+      })
+
+      const created = await tx.worked_hours.create({
+        data: {
+          id: crypto.randomUUID(),
+          shiftId,
+          userId: shift.userId,
+          startTime,
+          endTime,
+          totalHours: validated.totalHours,
+          status: 'APPROVED',
+          submittedAt: now,
+          reviewedAt: now,
+          updatedAt: now,
         },
-        shifts: { include: { schedules: true } },
-      },
+        include: {
+          user: {
+            select: { id: true, username: true, primaryRole: true },
+          },
+          shifts: {
+            include: {
+              schedules: true,
+              shift_scooter_usages: {
+                select: { scooterNumber: true, usedAuto: true },
+              },
+            },
+          },
+        },
+      })
+
+      return { created, vehicleChange }
     })
 
     await logAuditAction({
@@ -88,25 +139,40 @@ export async function POST(request: NextRequest) {
       action: 'HOURS_EDIT',
       description: `Inserite ore (admin) per ${shift.user.username}: ${startTime}-${endTime} (${formatDecimalHoursIt(validated.totalHours)})`,
       metadata: {
-        workedHoursId: workedHours.id,
-        userId: workedHours.userId,
+        workedHoursId: workedHours.created.id,
+        userId: workedHours.created.userId,
         shiftId,
         startTime,
         endTime,
         totalHours: validated.totalHours,
         source: 'admin_create',
+        vehicle: resolvedVehicle.vehicle,
       },
     })
 
-    const wh: any = workedHours
+    await auditVehicleChange({
+      userId: session.user.id,
+      userUsername: session.user.username,
+      targetUsername: shift.user.username,
+      shiftId,
+      change: workedHours.vehicleChange,
+      vehicle: resolvedVehicle.vehicle,
+    })
+
+    const wh: any = workedHours.created
+    const vehicle = vehicleFromStored(wh.shifts.shift_scooter_usages) ?? resolvedVehicle.vehicle
     return NextResponse.json({
       ...wh,
       shift: {
         ...wh.shifts,
         schedule: { weekStart: wh.shifts.schedules.weekStart },
+        vehicle,
       },
     })
   } catch (error) {
+    if (isVehicleUsageError(error)) {
+      return NextResponse.json({ error: error.message }, { status: 400 })
+    }
     console.error('Error creating worked hours (admin):', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
@@ -164,8 +230,11 @@ export async function GET(request: NextRequest) {
         },
         shifts: {
           include: {
-            schedules: true
-          }
+            schedules: true,
+            shift_scooter_usages: {
+              select: { scooterNumber: true, usedAuto: true },
+            },
+          },
         }
       }
       // ❌ Non possiamo ordinare qui per data effettiva del turno (weekStart + dayOfWeek)
@@ -179,7 +248,8 @@ export async function GET(request: NextRequest) {
         ...wh.shifts,
         schedule: {
           weekStart: wh.shifts.schedules.weekStart
-        }
+        },
+        vehicle: vehicleFromStored(wh.shifts.shift_scooter_usages),
       }
     }))
 

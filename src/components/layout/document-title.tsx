@@ -26,6 +26,7 @@ const ROUTE_TITLES: Array<{ match: string | RegExp; title: string }> = [
   { match: '/admin/absences', title: 'Assenze' },
   { match: '/admin/substitutions', title: 'Sostituzioni' },
   { match: '/admin/hours-summary', title: 'Resoconto ore' },
+  { match: '/admin/scooters', title: 'Scooter' },
   { match: '/admin/hours', title: 'Inserimento ore' },
   { match: '/admin/advances', title: 'Acconti' },
   { match: '/admin/settings', title: 'Configurazioni' },

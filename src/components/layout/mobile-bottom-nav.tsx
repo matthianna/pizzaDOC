@@ -21,6 +21,7 @@ import {
   Banknote,
   CalendarDays,
   ChevronRight,
+  Bike,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { isAdmin } from '@/lib/auth-utils'
@@ -90,6 +91,7 @@ export function MobileBottomNav() {
   const adminMoreItems: NavItem[] = [
     { name: 'Inserimento ore', href: '/admin/hours', icon: Clock },
     { name: 'Resoconto ore', href: '/admin/hours-summary', icon: Clock },
+    { name: 'Scooter', href: '/admin/scooters', icon: Bike },
     { name: 'Notifiche', href: '/notifications', icon: Bell },
     { name: 'Sostituzioni', href: '/admin/substitutions', icon: ArrowLeftRight },
     { name: 'Assenze', href: '/admin/absences', icon: Calendar },

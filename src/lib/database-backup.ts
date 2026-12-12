@@ -37,7 +37,8 @@ export async function createDatabaseBackup(): Promise<BackupResult> {
       advances,
       shiftLimits,
       shiftStartTimeTemplates,
-      shiftStartTimeDistributions
+      shiftStartTimeDistributions,
+      shiftScooterUsages
     ] = await Promise.all([
       prisma.user.findMany({
         select: {
@@ -76,7 +77,8 @@ export async function createDatabaseBackup(): Promise<BackupResult> {
       prisma.advances.findMany(),
       prisma.shift_limits.findMany(),
       prisma.shift_start_time_templates.findMany(),
-      prisma.shift_start_time_distributions.findMany()
+      prisma.shift_start_time_distributions.findMany(),
+      prisma.shift_scooter_usages.findMany()
     ])
 
     const backupData = {
@@ -104,7 +106,8 @@ export async function createDatabaseBackup(): Promise<BackupResult> {
         advances,
         shiftLimits,
         shiftStartTimeTemplates,
-        shiftStartTimeDistributions
+        shiftStartTimeDistributions,
+        shiftScooterUsages
       }
     }
 
@@ -126,7 +129,8 @@ export async function createDatabaseBackup(): Promise<BackupResult> {
       advances: advances.length,
       shiftLimits: shiftLimits.length,
       shiftStartTimeTemplates: shiftStartTimeTemplates.length,
-      shiftStartTimeDistributions: shiftStartTimeDistributions.length
+      shiftStartTimeDistributions: shiftStartTimeDistributions.length,
+      shiftScooterUsages: shiftScooterUsages.length
     }
 
     const totalRecords = Object.values(tableCounts).reduce((a, b) => a + b, 0)
